@@ -6,6 +6,7 @@ from decimal import Decimal, InvalidOperation
 import json
 from pathlib import Path
 import re
+import string
 
 def validate_schema(schema: dict) -> dict:
     if not isinstance(schema, dict) or not schema:
@@ -65,14 +66,34 @@ def check_csv(path: Path, schema: dict) -> list[dict]:
                 seen[name].add(value)
     return issues
 
+def markdown_report(issues: list[dict]) -> str:
+    status = "Invalid" if issues else "Valid"
+    lines = [f"**Status** {status}", f"**Issues** {len(issues)}", "",
+             "| Row | Column | Code |", "| --- | --- | --- |"]
+    for issue in issues:
+        column = issue["column"]
+        if column is None:
+            column = "—"
+        else:
+            # Escape input first so only the line breaks we insert become markup.
+            column = re.sub(f"[{re.escape(string.punctuation)}]", r"\\\g<0>", column)
+            column = re.sub(r"\r\n?|\n", "<br>", column)
+        lines.append(f"| {issue['row']} | {column} | {issue['code']} |")
+    return "\n".join(lines)
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("csv", type=Path)
     parser.add_argument("schema", type=Path)
+    parser.add_argument("--format", choices=("json", "markdown"), default="json",
+                        help="report format (default: json)")
     args = parser.parse_args(argv)
     try:
         issues = check_csv(args.csv, json.loads(args.schema.read_text(encoding="utf-8")))
     except (OSError, UnicodeError, ValueError, csv.Error) as exc:
         parser.exit(2, f"error: {exc}\n")
-    print(json.dumps({"valid": not issues, "issues": issues}, indent=2))
+    if args.format == "markdown":
+        print(markdown_report(issues))
+    else:
+        print(json.dumps({"valid": not issues, "issues": issues}, indent=2))
     return int(bool(issues))
