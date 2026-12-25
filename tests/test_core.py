@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -39,6 +40,47 @@ class QualityTests(unittest.TestCase):
 
     def test_clean_data(self):
         self.assertEqual(self.check("id,note\n1,\"hello, world\"\n", {"id": {"type": "integer"}}), [])
+
+    def test_markdown_clean_example(self):
+        result = subprocess.run([sys.executable, "-m", "csv_quality", "--format", "markdown",
+                                 "examples/people.csv", "examples/schema.json"],
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.splitlines(), [
+            "**Status** Valid", "**Issues** 0", "", "| Row | Column | Code |", "| --- | --- | --- |",
+        ])
+
+    def test_report_formats_and_exit_codes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            data = Path(tmp) / "sample.csv"
+            schema = Path(tmp) / "schema.json"
+            column = "a\\|b\r\n*c*<tag>"
+            schema.write_text(json.dumps({column: {"required": True}}), encoding="utf-8")
+            data.write_text(f'"{column}",id\n,1\n2\n', encoding="utf-8")
+            cmd = [sys.executable, "-m", "csv_quality", data, schema]
+            default = subprocess.run(cmd, capture_output=True, text=True)
+            explicit = subprocess.run(cmd + ["--format", "json"], capture_output=True, text=True)
+            self.assertEqual(default.returncode, 1)
+            self.assertEqual(explicit.returncode, 1)
+            self.assertEqual(explicit.stdout, default.stdout)
+            self.assertEqual(json.loads(default.stdout), {"valid": False, "issues": [
+                {"row": 2, "column": column, "code": "required"},
+                {"row": 3, "column": None, "code": "row_width"},
+            ]})
+            report = subprocess.run(cmd + ["--format", "markdown"], capture_output=True, text=True)
+            self.assertEqual(report.returncode, 1)
+            self.assertEqual(report.stdout.splitlines(), [
+                "**Status** Invalid", "**Issues** 2", "", "| Row | Column | Code |",
+                "| --- | --- | --- |", r"| 2 | a\\\|b<br>\*c\*\<tag\> | required |",
+                "| 3 | — | row_width |",
+            ])
+            data.write_text("id,id\n", encoding="utf-8")
+            for fmt in ["json", "markdown", "unknown"]:
+                with self.subTest(fmt=fmt):
+                    result = subprocess.run(cmd + ["--format", fmt], capture_output=True, text=True)
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, "")
+                    self.assertIn("error:", result.stderr)
 
     def test_cli(self):
         result = subprocess.run([sys.executable, "-m", "csv_quality", "examples/people.csv",

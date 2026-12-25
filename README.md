@@ -11,6 +11,7 @@ Requires Python 3.11 or newer. From the repository root:
 
 ```sh
 python -m csv_quality examples/people.csv examples/schema.json
+python -m csv_quality examples/people.csv examples/schema.json --format markdown
 python -m unittest discover -s tests -v
 ```
 
@@ -31,7 +32,12 @@ Values are stripped before validation; blank optional values are skipped.
 Uniqueness compares stripped strings, so `01` and `1` differ. Extra columns are allowed.
 Rows are logical CSV records (header is row 1), including multiline records.
 The reader streams rows; uniqueness tracking grows with distinct values.
-Exit codes: 0 valid, 1 validation issues, 2 malformed input/schema or I/O error.
+
+JSON remains the default. Use `--format markdown` to get the validation status,
+issue count and a table with one row per issue. Column names escape Markdown
+punctuation and display line breaks as `<br>`. A dash (—) marks issues that
+apply to the whole row. Both formats use exit code 0 for valid data, 1 for
+validation issues and 2 for malformed input, schema errors or I/O errors.
 
 ## Layout
 
@@ -45,7 +51,6 @@ Exit codes: 0 valid, 1 validation issues, 2 malformed input/schema or I/O error.
 
 - Add enum and range rules.
 - Add issue count limits for very large files.
-- Add a Markdown report format.
 
 These are suggestions for future work, not implemented features.
 
